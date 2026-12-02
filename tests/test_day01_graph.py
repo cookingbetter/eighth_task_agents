@@ -2,6 +2,7 @@ import pytest
 from langchain_core.messages import HumanMessage, ToolMessage
 
 from graph import build_graph
+from main import render
 from nodes import call_signature, message_text, trim_memory
 from schemas import PlannerDecision, initial_state
 
@@ -218,3 +219,72 @@ def test_bad_argument_stays_inside_the_graph():
 
 def test_trim_memory_keeps_the_last_five_items():
     assert trim_memory(list(range(6)), 5) == [1, 2, 3, 4, 5]
+
+
+def _section(text: str, index: int) -> str:
+    marker = f"--- {index} ---"
+    start = text.index(marker)
+    next_marker = f"--- {index + 1} ---"
+    end = text.find(next_marker, start + len(marker))
+    return text[start:] if end < 0 else text[start:end]
+
+
+def _assert_step_visible(text: str, index: int, item: dict) -> None:
+    section = _section(text, index)
+    action = item["action"]
+    notes = "; ".join(item["memory"]["notes"])
+    last_call = item["memory"]["calls"][-1]
+    planner_line = next(line for line in section.splitlines() if line.startswith("Узел planner:"))
+    assert f"Узел planner: {'; '.join(item['plan'])}; действие {action}" == planner_line
+    next_action = item.get("next_action") or ""
+    if next_action and next_action != action:
+        assert next_action not in planner_line
+    assert f"Следующее действие: {next_action}" in section
+    assert f"Узел tools: {action}; подпись {last_call}" in section
+    assert item["observation"] in section
+    assert f"Узел state_updater: {notes}" in section
+    if item.get("stop_reason"):
+        assert f"Причина остановки: {item['stop_reason']}" in section
+
+
+def test_trace_reconstructs_success_partial_and_error():
+    success = build_graph(FakePlanner(_search_then_read())).invoke(
+        initial_state("Найди Канберру и прочитай файл", max_steps=5)
+    )
+    assert [item["action"] for item in success["trace"]] == ["text_search", "read_local_file"]
+    assert success["trace"][1]["stop_reason"] == "критерий выполнен"
+    assert "Канберра" in success["trace"][0]["observation"]
+    assert "australia.txt" in success["trace"][1]["memory"]["notes"][-1]
+    assert success["trace"][0]["memory"]["calls"][-1] == call_signature("text_search", {"query": "Канберра"})
+    assert success["trace"][1]["memory"]["calls"][-1] == call_signature(
+        "read_local_file", {"path": "australia.txt"}
+    )
+    success_text = render(success)
+    _assert_step_visible(success_text, 1, success["trace"][0])
+    _assert_step_visible(success_text, 2, success["trace"][1])
+
+    partial = build_graph(FakePlanner(_search_then_read())).invoke(
+        initial_state("Найди Канберру и прочитай файл", max_steps=1)
+    )
+    assert len(partial["trace"]) == 1
+    assert partial["trace"][0]["action"] == "text_search"
+    assert partial["trace"][0]["stop_reason"] == "лимит шагов"
+    assert all("Прочитан" not in note for note in partial["trace"][0]["memory"]["notes"])
+    _assert_step_visible(render(partial), 1, partial["trace"][0])
+
+    failure = PlannerDecision(plan=["Делить на ноль"], tool_name="calculator", expression="1 / 0")
+    error = build_graph(FakePlanner([failure, failure, failure])).invoke(
+        initial_state("Посчитай 1 / 0", max_steps=5)
+    )
+    signature = call_signature("calculator", {"expression": "1 / 0"})
+    assert len(error["trace"]) == 2
+    assert error["stop_reason"] == "повтор без прогресса"
+    assert error["trace"][-1]["stop_reason"] == "повтор без прогресса"
+    for item in error["trace"]:
+        assert item["action"] == "calculator"
+        assert "ZeroDivisionError" in item["observation"]
+        assert item["memory"]["notes"] == []
+        assert item["memory"]["calls"][-1] == signature
+    error_text = render(error)
+    _assert_step_visible(error_text, 1, error["trace"][0])
+    _assert_step_visible(error_text, 2, error["trace"][1])

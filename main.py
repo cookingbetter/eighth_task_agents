@@ -17,26 +17,30 @@ def render(result) -> str:
         f"Цель: {read_field(result, 'goal')}",
         f"Шаг: {read_field(result, 'current_step')}",
     ]
-    for index, item in enumerate(list(read_field(result, "trace") or []), start=1):
+    trace = list(read_field(result, "trace") or [])
+    for index, item in enumerate(trace, start=1):
         plan = "; ".join(item.get("plan") or [])
+        action = item.get("action", "")
         memory = item.get("memory") or {}
         notes = "; ".join(memory.get("notes") or [])
-        calls = "; ".join(memory.get("calls") or [])
+        calls = list(memory.get("calls") or [])
+        last_call = calls[-1] if calls else ""
         lines.extend(
             [
                 f"--- {index} ---",
-                f"План: {plan}",
-                f"Действие: {item.get('action', '')}",
+                f"Узел planner: {plan}; действие {action}",
+                f"Узел tools: {action}; подпись {last_call}",
                 f"Observation: {item.get('observation', '')}",
-                f"Следующее действие: {item.get('next_action', '')}",
-                f"Память: {notes}",
-                f"Вызовы: {calls}",
+                f"Узел state_updater: {notes}",
+                f"Вызовы: {'; '.join(calls)}",
             ]
         )
+        if item.get("next_action"):
+            lines.append(f"Следующее действие: {item['next_action']}")
         if item.get("stop_reason"):
             lines.append(f"Причина остановки: {item['stop_reason']}")
     reason = read_field(result, "stop_reason")
-    if reason and not any(item.get("stop_reason") for item in list(read_field(result, "trace") or [])):
+    if reason and not any(item.get("stop_reason") for item in trace):
         lines.append(f"Причина остановки: {reason}")
     return "\n".join(lines)
 
