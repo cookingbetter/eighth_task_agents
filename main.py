@@ -42,6 +42,9 @@ def render(result) -> str:
     reason = read_field(result, "stop_reason")
     if reason and not any(item.get("stop_reason") for item in trace):
         lines.append(f"Причина остановки: {reason}")
+    answer = read_field(result, "final_answer")
+    if answer:
+        lines.append(f"Ответ: {answer}")
     return "\n".join(lines)
 
 

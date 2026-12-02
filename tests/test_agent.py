@@ -54,7 +54,7 @@ def test_multistep_trace_goes_through_planner_tools_and_updater():
     planner = FakePlanner(_search_then_read())
     graph = build_graph(planner)
     node_names = set(graph.get_graph().nodes)
-    assert {"intake", "planner", "tools", "state_updater", "__start__", "__end__"} <= node_names
+    assert {"intake", "planner", "tools", "state_updater", "finalize", "__start__", "__end__"} <= node_names
 
     result = graph.invoke(initial_state("  Найди Канберру и прочитай файл  ", max_steps=5))
     observations = [message for message in result["messages"] if isinstance(message, ToolMessage)]
@@ -63,7 +63,9 @@ def test_multistep_trace_goes_through_planner_tools_and_updater():
     assert result["goal"] == "Найди Канберру и прочитай файл"
     assert result["current_step"] == 2
     assert result["done"] is True
-    assert result["final_answer"] is None
+    assert result["notes"][0] in result["final_answer"]
+    assert result["notes"][1] in result["final_answer"]
+    assert "критерий выполнен" in result["final_answer"]
     assert result["next_action"] == "остановиться"
     assert len(result["messages"]) == 6
     assert len(observations) == 2
@@ -107,6 +109,8 @@ def test_step_limit_blocks_the_second_action():
     assert result["trace"][0]["next_action"] == "остановиться"
     assert result["trace"][0]["stop_reason"] == "лимит шагов"
     assert result["stop_reason"] == "лимит шагов"
+    assert result["notes"][0] in result["final_answer"]
+    assert "лимит шагов" in result["final_answer"]
     assert len(result["messages"]) == 4
 
 
@@ -199,6 +203,9 @@ def test_repeated_failure_stops_without_progress():
     assert len(observations) == 2
     assert result["stop_reason"] == "повтор без прогресса"
     assert result["trace"][-1]["stop_reason"] == "повтор без прогресса"
+    assert result["final_answer"].startswith("Фактов нет.")
+    assert "повтор без прогресса" in result["final_answer"]
+    assert "=" not in result["final_answer"]
 
 
 def test_bad_argument_stays_inside_the_graph():

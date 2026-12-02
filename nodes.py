@@ -285,3 +285,10 @@ def state_updater(state: AgentState) -> dict:
         "tool_results": tool_results,
         "notes": notes,
     }
+
+
+def finalize(state: AgentState) -> dict:
+    notes = _string_list(state, "notes")
+    facts = " ".join(notes) if notes else "Фактов нет."
+    reason = str(read_field(state, "stop_reason") or "") or REASON_NO_ACTION
+    return {"final_answer": f"{facts} Причина остановки: {reason}"}
