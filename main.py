@@ -1,7 +1,7 @@
 import sys
 
 from graph import build_graph
-from nodes import message_text, parse_plan_message, read_field
+from nodes import read_field
 from schemas import initial_state
 from settings import get_settings
 
@@ -13,16 +13,22 @@ def run_goal(goal: str):
 
 
 def render(result) -> str:
-    messages = list(read_field(result, "messages"))
-    reasoning, _action = parse_plan_message(message_text(messages[-1]))
-    return "\n".join(
-        [
-            f"Цель: {read_field(result, 'goal')}",
-            f"Шаг: {read_field(result, 'current_step')}",
-            f"Обоснование: {reasoning}",
-            f"Следующее действие: {read_field(result, 'next_action')}",
-        ]
-    )
+    lines = [
+        f"Цель: {read_field(result, 'goal')}",
+        f"Шаг: {read_field(result, 'current_step')}",
+    ]
+    for index, item in enumerate(list(read_field(result, "trace") or []), start=1):
+        plan = "; ".join(item.get("plan") or [])
+        lines.extend(
+            [
+                f"--- {index} ---",
+                f"План: {plan}",
+                f"Действие: {item.get('action', '')}",
+                f"Observation: {item.get('observation', '')}",
+                f"Следующее действие: {item.get('next_action', '')}",
+            ]
+        )
+    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> None:

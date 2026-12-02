@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
@@ -16,6 +16,9 @@ class AgentState(BaseModel):
     max_steps: int = 5
     final_answer: str | None = None
     next_action: str | None = None
+    plan: list[str] = Field(default_factory=list)
+    done: bool = False
+    trace: list[dict] = Field(default_factory=list)
 
 
 def initial_state(goal: str, max_steps: int = 5) -> dict:
@@ -32,11 +35,18 @@ def initial_state(goal: str, max_steps: int = 5) -> dict:
         "max_steps": max_steps,
         "final_answer": None,
         "next_action": None,
+        "plan": [],
+        "done": False,
+        "trace": [],
     }
 
 
-class NextAction(BaseModel):
-    """Структурированный ответ планировщика, а не поле графа."""
+class PlannerDecision(BaseModel):
+    """Ответ planning node, а не поле графа."""
 
-    reasoning: str
-    action: str
+    plan: list[str]
+    done: bool = False
+    tool_name: Literal["calculator", "read_local_file", "text_search"] | None = None
+    expression: str | None = None
+    path: str | None = None
+    query: str | None = None
