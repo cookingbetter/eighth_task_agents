@@ -19,6 +19,11 @@ class AgentState(BaseModel):
     plan: list[str] = Field(default_factory=list)
     done: bool = False
     trace: list[dict] = Field(default_factory=list)
+    observations: list[str] = Field(default_factory=list)
+    tool_results: list[dict] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    done_criteria: str = ""
+    stop_reason: str = ""
 
 
 def initial_state(goal: str, max_steps: int = 5) -> dict:
@@ -38,6 +43,11 @@ def initial_state(goal: str, max_steps: int = 5) -> dict:
         "plan": [],
         "done": False,
         "trace": [],
+        "observations": [],
+        "tool_results": [],
+        "notes": [],
+        "done_criteria": "",
+        "stop_reason": "",
     }
 
 

@@ -19,6 +19,9 @@ def render(result) -> str:
     ]
     for index, item in enumerate(list(read_field(result, "trace") or []), start=1):
         plan = "; ".join(item.get("plan") or [])
+        memory = item.get("memory") or {}
+        notes = "; ".join(memory.get("notes") or [])
+        calls = "; ".join(memory.get("calls") or [])
         lines.extend(
             [
                 f"--- {index} ---",
@@ -26,8 +29,15 @@ def render(result) -> str:
                 f"Действие: {item.get('action', '')}",
                 f"Observation: {item.get('observation', '')}",
                 f"Следующее действие: {item.get('next_action', '')}",
+                f"Память: {notes}",
+                f"Вызовы: {calls}",
             ]
         )
+        if item.get("stop_reason"):
+            lines.append(f"Причина остановки: {item['stop_reason']}")
+    reason = read_field(result, "stop_reason")
+    if reason and not any(item.get("stop_reason") for item in list(read_field(result, "trace") or [])):
+        lines.append(f"Причина остановки: {reason}")
     return "\n".join(lines)
 
 
